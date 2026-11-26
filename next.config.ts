@@ -1,7 +1,8 @@
+/*
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // config options here
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
@@ -11,6 +12,24 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+};
+
+export default nextConfig;
+
+*/
+
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  async redirects() {
+    return [
+      {
+        source: "/",
+        destination: "/login",
+        permanent: false,
+      },
+    ];
   },
 };
 

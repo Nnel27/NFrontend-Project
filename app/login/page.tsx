@@ -70,7 +70,7 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center p-4 bg-background gap-6">
       <div className="text-center space-y-1">
-        <h1 className="text-5xl font-bold tracking-tight"><u>School Management System</u></h1>
+        <h1 className="text-5xl font-bold tracking-tight">School Management System</h1>
       </div>
 
       <Card className="w-full max-w-md border-4 border-green-500">
