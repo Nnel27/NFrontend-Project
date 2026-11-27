@@ -13,6 +13,7 @@ export const CONFIG = {
   },
   ENDPOINTS: {
     LOGIN: "/auth/login",
+    REGISTER: "/auth/register",
     USERS: "/users",
     STUDENTS: "/student",
     TEACHERS: "/teacher",

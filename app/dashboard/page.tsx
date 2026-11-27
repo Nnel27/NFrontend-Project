@@ -83,6 +83,10 @@ export default function DashboardPage() {
   const [studentForm, setStudentForm] = useState<Student>(EMPTY_STUDENT);
   const [teacherForm, setTeacherForm] = useState<Teacher>(EMPTY_TEACHER);
 
+  const [accountPassword, setAccountPassword] = useState("");
+  const [showAccountPassword, setShowAccountPassword] = useState(false);
+  const [originalUserId, setOriginalUserId] = useState<string | null>(null);
+
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -174,6 +178,9 @@ const fetchAllData = useCallback(async () => {
 const openCreateForm = () => {
     if (!isAdmin) return;
     setEditingId(null);
+    setOriginalUserId(null);
+    setAccountPassword("");
+    setShowAccountPassword(false);
     setStudentForm(EMPTY_STUDENT);
     setTeacherForm(EMPTY_TEACHER);
     setViewedStudent(null);
@@ -187,6 +194,9 @@ const openCreateForm = () => {
     if (!isAdmin) return;
     setActiveTab("students");
     setEditingId(student.stud_id ?? student.student_ID_no);
+    setOriginalUserId(student.student_ID_no);
+    setAccountPassword("");
+    setShowAccountPassword(false);
     setStudentForm({ ...student });
     setViewedStudent(null);
     setError("");
@@ -198,6 +208,9 @@ const openCreateForm = () => {
     if (!isAdmin) return;
     setActiveTab("teachers");
     setEditingId(teacher.teacher_id ?? teacher.teacher_ID_no);
+    setOriginalUserId(teacher.teacher_ID_no);
+    setAccountPassword("");
+    setShowAccountPassword(false);
     setTeacherForm({ ...teacher });
     setViewedTeacher(null);
     setError("");
@@ -208,6 +221,9 @@ const openCreateForm = () => {
   const closeForm = () => {
     setIsFormOpen(false);
     setEditingId(null);
+    setOriginalUserId(null);
+    setAccountPassword("");
+    setShowAccountPassword(false);
     setStudentForm(EMPTY_STUDENT);
     setTeacherForm(EMPTY_TEACHER);
   };
@@ -220,47 +236,100 @@ const openCreateForm = () => {
     setError("");
     setSuccess("");
 
+    const isCreating = editingId === null;
+    const targetRole: UserRole =
+      activeTab === "students" ? "student" : "teacher";
+    const unifiedId =
+      activeTab === "students"
+        ? studentForm.student_ID_no.trim()
+        : teacherForm.teacher_ID_no.trim();
+
+    if (isCreating && !accountPassword.trim()) {
+      setError("Password is required when creating a new account.");
+      setSubmitting(false);
+      return;
+    }
+
     try {
-      if (activeTab === "students") {
-        const { stud_id, created_at, ...payload } = studentForm;
-        if (editingId !== null) {
-          await apiClient(`${CONFIG.ENDPOINTS.STUDENTS}/${editingId}`, {
-            method: "PUT",
-            requiresAuth: true,
-            body: JSON.stringify(payload),
-          });
-          setSuccess(`Student (${studentForm.student_ID_no}) updated.`);
-        } else {
+      if (isCreating) {
+        // 1. Create the login account in `users` first (satisfies foreign key)
+        await apiClient(CONFIG.ENDPOINTS.USERS, {
+          method: "POST",
+          requiresAuth: true,
+          body: JSON.stringify({
+            user_id: unifiedId,
+            password: accountPassword,
+            role: targetRole,
+          }),
+        });
+
+        // 2. Create the linked Student or Teacher profile
+        if (activeTab === "students") {
+          const { stud_id, created_at, ...payload } = studentForm;
           await apiClient(CONFIG.ENDPOINTS.STUDENTS, {
             method: "POST",
             requiresAuth: true,
-            body: JSON.stringify(payload),
+            body: JSON.stringify({ ...payload, student_ID_no: unifiedId }),
           });
-          setSuccess(`Student (${studentForm.student_ID_no}) created.`);
-        }
-      } else {
-        const { teacher_id, created_at, ...payload } = teacherForm;
-        if (editingId !== null) {
-          await apiClient(`${CONFIG.ENDPOINTS.TEACHERS}/${editingId}`, {
-            method: "PUT",
-            requiresAuth: true,
-            body: JSON.stringify(payload),
-          });
-          setSuccess(`Teacher (${teacherForm.teacher_ID_no}) updated.`);
+          setSuccess(`Student account & profile (${unifiedId}) created.`);
         } else {
+          const { teacher_id, created_at, ...payload } = teacherForm;
           await apiClient(CONFIG.ENDPOINTS.TEACHERS, {
             method: "POST",
             requiresAuth: true,
-            body: JSON.stringify(payload),
+            body: JSON.stringify({ ...payload, teacher_ID_no: unifiedId }),
           });
-          setSuccess(`Teacher (${teacherForm.teacher_ID_no}) created.`);
+          setSuccess(`Teacher account & profile (${unifiedId}) created.`);
+        }
+      } else {
+        // EDITING EXISTING RECORD
+        // 1. Update `users` if password was entered or user_id changed
+        if (
+          accountPassword.trim() ||
+          (originalUserId && originalUserId !== unifiedId)
+        ) {
+          const userUpdatePayload: Record<string, string> = {
+            user_id: unifiedId,
+            role: targetRole,
+          };
+          if (accountPassword.trim()) {
+            userUpdatePayload.password = accountPassword;
+          }
+
+          await apiClient(
+            `${CONFIG.ENDPOINTS.USERS}/${originalUserId || unifiedId}`,
+            {
+              method: "PUT",
+              requiresAuth: true,
+              body: JSON.stringify(userUpdatePayload),
+            }
+          );
+        }
+
+        // 2. Update the Student or Teacher profile
+        if (activeTab === "students") {
+          const { stud_id, created_at, ...payload } = studentForm;
+          await apiClient(`${CONFIG.ENDPOINTS.STUDENTS}/${editingId}`, {
+            method: "PUT",
+            requiresAuth: true,
+            body: JSON.stringify({ ...payload, student_ID_no: unifiedId }),
+          });
+          setSuccess(`Student (${unifiedId}) updated.`);
+        } else {
+          const { teacher_id, created_at, ...payload } = teacherForm;
+          await apiClient(`${CONFIG.ENDPOINTS.TEACHERS}/${editingId}`, {
+            method: "PUT",
+            requiresAuth: true,
+            body: JSON.stringify({ ...payload, teacher_ID_no: unifiedId }),
+          });
+          setSuccess(`Teacher (${unifiedId}) updated.`);
         }
       }
 
       closeForm();
       await fetchAllData();
     } catch (err: any) {
-      setError(err.message || "Failed to save record.");
+      setError(err.message || "Failed to save account and profile.");
     } finally {
       setSubmitting(false);
     }
@@ -550,9 +619,7 @@ const handleDeleteTeacher = async (teacher: Teacher) => {
           </div>
         )}
 
-        {/* ============================================================
-            4. ADMIN CREATE / EDIT FORM CARD
-           ============================================================ */}
+        {/* 4. ADMIN CREATE / EDIT FORM CARD */}
         {isAdmin && isFormOpen && (
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -586,6 +653,36 @@ const handleDeleteTeacher = async (teacher: Teacher) => {
                         }
                         required
                       />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>
+                        {editingId !== null
+                          ? "New Password (optional)"
+                          : "Account Password"}
+                      </Label>
+                      <div className="relative">
+                        <Input
+                          type={showAccountPassword ? "text" : "password"}
+                          placeholder={
+                            editingId !== null
+                              ? "Leave blank to keep current"
+                              : "Enter login password"
+                          }
+                          value={accountPassword}
+                          onChange={(e) => setAccountPassword(e.target.value)}
+                          required={editingId === null}
+                          className="pr-14"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowAccountPassword(!showAccountPassword)
+                          }
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground hover:text-foreground"
+                        >
+                          {showAccountPassword ? "Hide" : "Show"}
+                        </button>
+                      </div>
                     </div>
                     <div className="space-y-2">
                       <Label>Full Name</Label>
@@ -729,6 +826,36 @@ const handleDeleteTeacher = async (teacher: Teacher) => {
                       />
                     </div>
                     <div className="space-y-2">
+                      <Label>
+                        {editingId !== null
+                          ? "New Password (optional)"
+                          : "Account Password"}
+                      </Label>
+                      <div className="relative">
+                        <Input
+                          type={showAccountPassword ? "text" : "password"}
+                          placeholder={
+                            editingId !== null
+                              ? "Leave blank to keep current"
+                              : "Enter login password"
+                          }
+                          value={accountPassword}
+                          onChange={(e) => setAccountPassword(e.target.value)}
+                          required={editingId === null}
+                          className="pr-14"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowAccountPassword(!showAccountPassword)
+                          }
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground hover:text-foreground"
+                        >
+                          {showAccountPassword ? "Hide" : "Show"}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="space-y-2">
                       <Label>Full Name</Label>
                       <Input
                         placeholder="e.g. Juan Dela Cruz"
@@ -814,9 +941,7 @@ const handleDeleteTeacher = async (teacher: Teacher) => {
           </Card>
         )}
 
-        {/* ============================================================
-            5. FULL DETAILS POPUP CARD (When clicking "View")
-           ============================================================ */}
+        {/* 5. FULL DETAILS POPUP CARD (When clicking "View") */}
         {viewedStudent && (
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -911,9 +1036,7 @@ const handleDeleteTeacher = async (teacher: Teacher) => {
           </Card>
         )}
 
-        {/* ============================================================
-            6. STUDENTS LIST TABLE (Shown to Teacher & Admin)
-           ============================================================ */}
+        {/* 6. STUDENTS LIST TABLE (Shown to Teacher & Admin) */}
         {(isTeacher || (isAdmin && activeTab === "students")) && (
           <Card>
             <CardHeader>
@@ -1013,9 +1136,7 @@ const handleDeleteTeacher = async (teacher: Teacher) => {
           </Card>
         )}
 
-        {/* ============================================================
-            7. TEACHERS LIST TABLE (Shown to Admin Only)
-           ============================================================ */}
+        {/* 7. TEACHERS LIST TABLE (Shown to Admin Only) */}
         {isAdmin && activeTab === "teachers" && (
           <Card>
             <CardHeader>
