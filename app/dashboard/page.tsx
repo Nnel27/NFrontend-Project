@@ -99,7 +99,7 @@ export default function DashboardPage() {
     }
   }, [isChecking]);
 
-  const fetchAllData = useCallback(async () => {
+const fetchAllData = useCallback(async () => {
     const activeRole = getUserRole();
     const activeCode = getUserCode();
     if (!activeRole) return;
@@ -109,31 +109,40 @@ export default function DashboardPage() {
 
     try {
       if (activeRole === "student") {
+        // Fetch only this student's own profile
+        if (activeCode) {
+          const mine = await apiClient<Student>(
+            `${CONFIG.ENDPOINTS.STUDENTS}/${activeCode}`,
+            {
+              method: "GET",
+              requiresAuth: true,
+            }
+          );
+          setMyStudentProfile(mine || null);
+        }
+      } else if (activeRole === "teacher") {
+        // 1. Fetch students list independently so a teacher-profile error won't block it
         const allStudents = await apiClient<Student[]>(CONFIG.ENDPOINTS.STUDENTS, {
           method: "GET",
           requiresAuth: true,
         });
-        const list = Array.isArray(allStudents) ? allStudents : [];
-        const mine =
-          list.find((s) => s.student_ID_no === activeCode) || null;
-        setMyStudentProfile(mine);
-      } else if (activeRole === "teacher") {
-        const [allTeachers, allStudents] = await Promise.all([
-          apiClient<Teacher[]>(CONFIG.ENDPOINTS.TEACHERS, {
-            method: "GET",
-            requiresAuth: true,
-          }),
-          apiClient<Student[]>(CONFIG.ENDPOINTS.STUDENTS, {
-            method: "GET",
-            requiresAuth: true,
-          }),
-        ]);
-
-        const teacherList = Array.isArray(allTeachers) ? allTeachers : [];
-        const mine =
-          teacherList.find((t) => t.teacher_ID_no === activeCode) || null;
-        setMyTeacherProfile(mine);
         setStudents(Array.isArray(allStudents) ? allStudents : []);
+
+        // 2. Fetch only this teacher's own profile (not the full /teacher list)
+        if (activeCode) {
+          try {
+            const mine = await apiClient<Teacher>(
+              `${CONFIG.ENDPOINTS.TEACHERS}/${activeCode}`,
+              {
+                method: "GET",
+                requiresAuth: true,
+              }
+            );
+            setMyTeacherProfile(mine || null);
+          } catch {
+            setMyTeacherProfile(null);
+          }
+        }
       } else if (activeRole === "admin") {
         const [allStudents, allTeachers] = await Promise.all([
           apiClient<Student[]>(CONFIG.ENDPOINTS.STUDENTS, {
@@ -512,9 +521,7 @@ const handleDeleteTeacher = async (teacher: Teacher) => {
           </Card>
         )}
 
-        {/* ============================================================
-            3. ADMIN TABS & CREATE BUTTON
-           ============================================================ */}
+        {/* 3. ADMIN TABS & CREATE BUTTON */}
         {isAdmin && (
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex gap-2">
