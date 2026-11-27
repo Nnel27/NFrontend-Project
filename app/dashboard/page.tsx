@@ -109,40 +109,39 @@ const fetchAllData = useCallback(async () => {
 
     try {
       if (activeRole === "student") {
-        // Fetch only this student's own profile
-        if (activeCode) {
-          const mine = await apiClient<Student>(
-            `${CONFIG.ENDPOINTS.STUDENTS}/${activeCode}`,
-            {
-              method: "GET",
-              requiresAuth: true,
-            }
-          );
-          setMyStudentProfile(mine || null);
-        }
+        // Calls GET /student/me using the JWT token
+        const mine = await apiClient<Student>(
+          `${CONFIG.ENDPOINTS.STUDENTS}/me`,
+          {
+            method: "GET",
+            requiresAuth: true,
+          }
+        );
+        setMyStudentProfile(mine || null);
       } else if (activeRole === "teacher") {
-        // 1. Fetch students list independently so a teacher-profile error won't block it
+        // 1. Fetch students list
         const allStudents = await apiClient<Student[]>(CONFIG.ENDPOINTS.STUDENTS, {
           method: "GET",
           requiresAuth: true,
         });
         setStudents(Array.isArray(allStudents) ? allStudents : []);
 
+
+
         // 2. Fetch only this teacher's own profile (not the full /teacher list)
         if (activeCode) {
           try {
-            const mine = await apiClient<Teacher>(
-              `${CONFIG.ENDPOINTS.TEACHERS}/${activeCode}`,
-              {
-                method: "GET",
-                requiresAuth: true,
-              }
-            );
-            setMyTeacherProfile(mine || null);
-          } catch {
-            setMyTeacherProfile(null);
-          }
+          const mine = await apiClient<Teacher>(
+            `${CONFIG.ENDPOINTS.TEACHERS}/me`,
+            {
+              method: "GET",
+              requiresAuth: true,
+            }
+          );
+          setMyTeacherProfile(mine || null);
+        } catch { setMyTeacherProfile(null); }
         }
+        
       } else if (activeRole === "admin") {
         const [allStudents, allTeachers] = await Promise.all([
           apiClient<Student[]>(CONFIG.ENDPOINTS.STUDENTS, {
