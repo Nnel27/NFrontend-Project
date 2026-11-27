@@ -3,6 +3,7 @@ import { CONFIG } from "./config";
 export type UserRole = "student" | "teacher" | "admin";
 
 const ROLE_STORAGE_KEY = "userRole";
+const USER_CODE_STORAGE_KEY = "userCode";
 
 export const getAccessToken = (): string | null => {
   if (typeof window === "undefined") return null;
@@ -28,18 +29,21 @@ const decodeJwtPayload = (): Record<string, any> | null => {
   }
 };
 
-export const getUserId = (): number | null => {
+export const getUserCode = (): string | null => {
   const decoded = decodeJwtPayload();
-  if (!decoded) return null;
-  const userId = decoded.sub ?? decoded.id ?? decoded.userId;
-  return userId !== undefined && userId !== null ? Number(userId) : null;
+  const jwtUserCode = decoded?.user_id ?? decoded?.username;
+  if (jwtUserCode) return String(jwtUserCode);
+
+  if (typeof window !== "undefined") {
+    return localStorage.getItem(USER_CODE_STORAGE_KEY);
+  }
+  return null;
 };
 
 export const getUserRole = (): UserRole | null => {
   const decoded = decodeJwtPayload();
   const jwtRole = decoded?.role ?? decoded?.userRole;
-  if (jwtRole) {
-    return String(jwtRole).toLowerCase() as UserRole;
+  if (jwtRole) { return String(jwtRole).toLowerCase() as UserRole;
   }
 
   if (typeof window !== "undefined") {
@@ -49,7 +53,7 @@ export const getUserRole = (): UserRole | null => {
   return null;
 };
 
-export const setTokens = (accessToken?: string, refreshToken?: string, role?: UserRole): void => {
+export const setTokens = (accessToken?: string, refreshToken?: string, role?: UserRole, userCode?: string): void => {
   if (typeof window === "undefined") return;
 
   if (accessToken && accessToken !== "undefined" && accessToken !== "null") {
@@ -64,20 +68,18 @@ export const setTokens = (accessToken?: string, refreshToken?: string, role?: Us
     localStorage.removeItem(CONFIG.STORAGE_KEYS.REFRESH_TOKEN);
   }
 
-  if (role) {
-    localStorage.setItem(ROLE_STORAGE_KEY, role);
-  }
-
+  if (role) localStorage.setItem(ROLE_STORAGE_KEY, role);
+  if (userCode) localStorage.setItem(USER_CODE_STORAGE_KEY, userCode);
 };
 
 export const clearTokens = (): void => {
   if (typeof window === "undefined") return;
   localStorage.removeItem(CONFIG.STORAGE_KEYS.ACCESS_TOKEN);
   localStorage.removeItem(CONFIG.STORAGE_KEYS.REFRESH_TOKEN);
-  localStorage.removeItem(ROLE_STORAGE_KEY)
+  localStorage.removeItem(ROLE_STORAGE_KEY);
+  localStorage.removeItem(USER_CODE_STORAGE_KEY);
 };
 
 export const isAuthenticated = (): boolean => {
   return !!getAccessToken();
 };
-

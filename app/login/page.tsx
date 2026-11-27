@@ -57,7 +57,7 @@ export default function LoginPage() {
       });
 
 
-      setTokens(data.accessToken, data.refreshToken);
+      setTokens(data.accessToken, data.refreshToken, role, user_id);
       router.push(CONFIG.ROUTES.DASHBOARD);
     } catch (err: any) {
       setError(err.message);
