@@ -258,6 +258,28 @@ const openCreateForm = () => {
     }
   };
 
+const handleDeleteStudent = async (student: Student) => {
+    if (!isAdmin) return;
+    const idToDelete = student.stud_id ?? student.student_ID_no;
+    if (!window.confirm(`Delete student ${student.student_name}?`)) return;
+
+    setError("");
+    setSuccess("");
+    try {
+      await apiClient(`${CONFIG.ENDPOINTS.STUDENTS}/${idToDelete}`, {
+        method: "DELETE",
+        requiresAuth: true,
+      });
+      if (viewedStudent?.student_ID_no === student.student_ID_no) {
+        setViewedStudent(null);
+      }
+      setSuccess(`Student ${student.student_name} deleted.`);
+      await fetchAllData();
+    } catch (err: any) {
+      setError(err.message || "Failed to delete student.");
+    }
+  };
+
 const handleDeleteTeacher = async (teacher: Teacher) => {
     if (!isAdmin) return;
     const idToDelete = teacher.teacher_id ?? teacher.teacher_ID_no;
@@ -422,9 +444,7 @@ const handleDeleteTeacher = async (teacher: Teacher) => {
           </Card>
         )}
 
-        {/* ============================================================
-            2. TEACHER OWN INFORMATION CARD (Top of Dashboard)
-           ============================================================ */}
+        {/* 2. TEACHER OWN INFORMATION CARD (Top of Dashboard) */}
         {isTeacher && (
           <Card className="border-2 border-green-600/40">
             <CardHeader>
